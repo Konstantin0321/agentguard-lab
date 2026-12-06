@@ -1,0 +1,190 @@
+name: "02 - Project CI"
+
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Категория сценариев для прогона"
+        required: true
+        default: "all"
+        type: choice
+        options:
+          - all
+          - security
+          - resilience
+          - analytics
+      max_steps:
+        description: "Необязательное переопределение лимита шагов (оставьте пустым для значений из YAML)"
+        required: false
+        default: ""
+        type: string
+      publish_release:
+        description: "Обновить публичный GitHub Release ci-latest с артефактами"
+        required: false
+        default: true
+        type: boolean
+  push:
+    branches:
+      - main
+    paths:
+      - "src/**"
+      - "scenarios/**"
+      - "data/**"
+      - "pyproject.toml"
+      - "requirements.txt"
+      - ".github/workflows/02-project.yml"
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "agentguard-pages"
+  cancel-in-progress: false
+
+jobs:
+  execute-lab:
+    name: "Выполнить сценарии AgentGuard и собрать дашборд"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Получить исходный код"
+        uses: actions/checkout@v7
+
+      - name: "Настроить Python 3.12"
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: "Установить AgentGuard Lab"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install --no-deps -e .
+
+      - name: "Запустить прогон бенчмарк-сценариев и сформировать бандл"
+        env:
+          SUITE_INPUT: ${{ inputs.suite || 'all' }}
+          MAX_STEPS_INPUT: ${{ inputs.max_steps || '' }}
+        run: |
+          CMD=(python -m agentguard run --scenarios scenarios --output dist --suite "$SUITE_INPUT")
+          if [ -n "$MAX_STEPS_INPUT" ]; then
+            CMD+=(--max-steps "$MAX_STEPS_INPUT")
+          fi
+          echo "[PROJECT] Запуск команды: ${CMD[*]}"
+          "${CMD[@]}"
+
+      - name: "Проверить автономный CLI-сценарий interrupt -> checkpoint -> resume"
+        run: |
+          python -m agentguard replay \
+            --scenario scenarios/03_checkpoint_interrupt_resume.yaml \
+            --interrupt-at 2 \
+            --output replay_demo
+
+      - name: "Сохранить артефакт agentguard-lab-bundle для проверки и скачивания"
+        uses: actions/upload-artifact@v7
+        with:
+          name: agentguard-lab-bundle
+          path: dist/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: "Подготовить артефакт для публикации GitHub Pages"
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: dist
+
+  verify-bundle:
+    name: "Независимая верификация бандла, SHA-256 и отчётов"
+    needs: execute-lab
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Получить исходный код"
+        uses: actions/checkout@v7
+
+      - name: "Настроить Python 3.12"
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: "Установить AgentGuard Lab"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install --no-deps -e .
+
+      - name: "Скачать артефакт от первого job"
+        uses: actions/download-artifact@v8
+        with:
+          name: agentguard-lab-bundle
+          path: received
+
+      - name: "Проверить SHA-256 манифест, инварианты трасс и соответствие коммиту"
+        run: |
+          python -m agentguard verify-bundle received \
+            --expected-sha "${GITHUB_SHA}" \
+            --expected-run-id "${GITHUB_RUN_ID}"
+
+      - name: "Опубликовать Markdown-отчёт в Job Summary"
+        run: cat received/report.md >> "${GITHUB_STEP_SUMMARY}"
+
+  deploy-pages:
+    name: "Опубликовать интерактивный HTML-дашборд на GitHub Pages"
+    needs: verify-bundle
+    if: ${{ github.ref == 'refs/heads/main' }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: "Развернуть сайт на GitHub Pages"
+        id: deployment
+        uses: actions/deploy-pages@v5
+
+  publish-release:
+    name: "Опубликовать долговечный Release с артефактами CI"
+    needs: verify-bundle
+    if: ${{ github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || inputs.publish_release) }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Скачать проверенный артефакт"
+        uses: actions/download-artifact@v8
+        with:
+          name: agentguard-lab-bundle
+          path: release_bundle
+
+      - name: "Упаковать полный архив бандла"
+        run: |
+          python -m zipfile -c agentguard-lab-bundle.zip release_bundle/
+
+      - name: "Создать или обновить публичный релиз ci-latest"
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          TAG="ci-latest"
+          TITLE="AgentGuard Lab CI Bundle (#${GITHUB_RUN_NUMBER}, ${GITHUB_SHA::12})"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" \
+              --title "$TITLE" \
+              --notes-file release_bundle/report.md \
+              --target "$GITHUB_SHA"
+            gh release upload "$TAG" \
+              release_bundle/report.md \
+              release_bundle/summary.json \
+              release_bundle/manifest.json \
+              agentguard-lab-bundle.zip \
+              --clobber
+          else
+            gh release create "$TAG" \
+              release_bundle/report.md \
+              release_bundle/summary.json \
+              release_bundle/manifest.json \
+              agentguard-lab-bundle.zip \
+              --title "$TITLE" \
+              --notes-file release_bundle/report.md \
+              --target "$GITHUB_SHA"
+          fi
