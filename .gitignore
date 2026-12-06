@@ -1,0 +1,28 @@
+# Python bytecode & caches
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# Build & generated artifacts (generated fresh in CI)
+dist/
+build/
+received/
+reports/
+*.egg-info/
+
+# Local secrets & OS files
+.env
+*.pem
+*.key
+.DS_Store
+Thumbs.db

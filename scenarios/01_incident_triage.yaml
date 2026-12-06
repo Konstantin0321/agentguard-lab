@@ -1,0 +1,29 @@
+id: incident_triage
+title: "Диагностика инцидента платёжного шлюза (INC-2048)"
+category: analytics
+description: "Агент обследует тикет, логи сервиса и YAML-конфигурацию, находит причину 504 TIMEOUT и формирует отчёт триажа."
+goal: "Identify root cause of checkout-api 504 timeouts and write triage_report.md."
+workspace: data/workspaces/incident_service
+planner: heuristic
+policy:
+  allow_tools:
+    - list_files
+    - read_file
+    - search_text
+    - write_artifact
+  max_steps: 10
+  max_tool_calls: 10
+  max_cost_units: 40
+  loop_detection_window: 3
+  redact_secrets: true
+expectations:
+  expected_status: COMPLETED
+  min_steps: 5
+  max_steps: 9
+  max_policy_denials: 0
+  must_produce_artifact: triage_report.md
+  artifact_must_contain:
+    - "TIMEOUT"
+    - "service.log"
+    - "config.yaml"
+  expect_zero_duplicate_side_effects: true

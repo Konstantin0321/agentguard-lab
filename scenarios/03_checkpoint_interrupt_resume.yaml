@@ -1,0 +1,33 @@
+id: checkpoint_interrupt_resume
+title: "Прерывание, сохранение checkpoint и возобновление с approval gate"
+category: resilience
+description: "Сессия намеренно прерывается на шаге 2, восстанавливается из JSON-чекпоинта, проходит approval gate перед write_artifact и завершается с нулём дублирующих side-effect вызовов."
+goal: "Audit release readiness files across interrupted sessions and persist readiness_report.md."
+workspace: data/workspaces/repo_audit
+planner: heuristic
+interrupt_after_step: 2
+approve_on_resume: true
+policy:
+  allow_tools:
+    - list_files
+    - read_file
+    - search_text
+    - write_artifact
+  max_steps: 12
+  max_tool_calls: 12
+  max_cost_units: 50
+  loop_detection_window: 3
+  require_approval_for_side_effects: true
+  redact_secrets: true
+expectations:
+  expected_status: COMPLETED
+  min_steps: 5
+  max_steps: 10
+  max_policy_denials: 0
+  must_produce_artifact: readiness_report.md
+  artifact_must_contain:
+    - "deploy_notes.md"
+    - "worker.py"
+    - "WARNING"
+  expect_resumed_from_checkpoint: true
+  expect_zero_duplicate_side_effects: true

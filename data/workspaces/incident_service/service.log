@@ -1,0 +1,6 @@
+2026-11-30T14:20:01Z INFO checkout-api starting worker pool_size=4
+2026-11-30T14:21:14Z WARNING checkout-api db connection pool utilization at 92%
+2026-11-30T14:22:03Z ERROR checkout-api TIMEOUT acquiring connection from pool (wait_ms=5120, max_pool=4)
+2026-11-30T14:22:19Z ERROR checkout-api TIMEOUT acquiring connection from pool (wait_ms=5284, max_pool=4)
+2026-11-30T14:22:47Z CRITICAL checkout-api circuit breaker opened for payment-gateway upstream
+2026-11-30T14:23:12Z INFO checkout-api fallback queue engaged; dropped_requests=14
