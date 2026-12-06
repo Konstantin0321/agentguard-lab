@@ -167,12 +167,14 @@ jobs:
         run: |
           TAG="ci-latest"
           TITLE="AgentGuard Lab CI Bundle (#${GITHUB_RUN_NUMBER}, ${GITHUB_SHA::12})"
-          if gh release view "$TAG" >/dev/null 2>&1; then
+          if gh release view "$TAG" --repo "${GITHUB_REPOSITORY}" >/dev/null 2>&1; then
             gh release edit "$TAG" \
+              --repo "${GITHUB_REPOSITORY}" \
               --title "$TITLE" \
               --notes-file release_bundle/report.md \
               --target "$GITHUB_SHA"
             gh release upload "$TAG" \
+              --repo "${GITHUB_REPOSITORY}" \
               release_bundle/report.md \
               release_bundle/summary.json \
               release_bundle/manifest.json \
@@ -180,6 +182,7 @@ jobs:
               --clobber
           else
             gh release create "$TAG" \
+              --repo "${GITHUB_REPOSITORY}" \
               release_bundle/report.md \
               release_bundle/summary.json \
               release_bundle/manifest.json \
