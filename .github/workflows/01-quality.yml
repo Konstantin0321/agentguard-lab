@@ -18,10 +18,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "Получить исходный код"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Настроить Python 3.12"
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -57,10 +57,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "Получить исходный код"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Настроить Python 3.12"
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -86,7 +86,7 @@ jobs:
 
       - name: "Сохранить отчёты тестирования"
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: quality-test-reports
           path: |
@@ -100,10 +100,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - name: "Получить исходный код"
-        uses: actions/checkout@v4
+        uses: actions/checkout@v7
 
       - name: "Настроить Python 3.12"
-        uses: actions/setup-python@v5
+        uses: actions/setup-python@v7
         with:
           python-version: "3.12"
           cache: pip
@@ -126,7 +126,7 @@ jobs:
 
       - name: "Сохранить диагностический отчёт аудита"
         if: ${{ always() }}
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: quality-audit-report
           path: reports/quality_audit.json
