@@ -1,0 +1,134 @@
+name: "01 - Quality CI"
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  static-analysis:
+    name: "Статический анализ и типизация (Ruff + Mypy)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Получить исходный код"
+        uses: actions/checkout@v4
+
+      - name: "Настроить Python 3.12"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: "Установить зависимости разработки"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+          python -m pip install --no-deps -e .
+
+      - name: "Проверка линтера и security-правил (ruff check)"
+        run: |
+          echo "[QUALITY] Что проверяем: стиль, баги и security-правила (E,F,W,I,B,UP,SIM,S)"
+          echo "[QUALITY] Как проверяем: python -m ruff check src tests scripts"
+          echo "[QUALITY] На каком коммите: ${GITHUB_SHA}"
+          python -m ruff check src tests scripts
+
+      - name: "Проверка форматирования (ruff format --check)"
+        run: |
+          echo "[QUALITY] Что проверяем: единообразие форматирования кода"
+          echo "[QUALITY] Как проверяем: python -m ruff format --check src tests scripts"
+          python -m ruff format --check src tests scripts
+
+      - name: "Строгая проверка типов (mypy --strict)"
+        run: |
+          echo "[QUALITY] Что проверяем: строгую статическую типизацию всех модулей src/agentguard"
+          echo "[QUALITY] Как проверяем: python -m mypy src"
+          python -m mypy src
+
+  unit-and-contract-tests:
+    name: "Модульные, контрактные и security-тесты (Pytest + Coverage)"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Получить исходный код"
+        uses: actions/checkout@v4
+
+      - name: "Настроить Python 3.12"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements-dev.txt
+
+      - name: "Установить пакет и зависимости тестирования"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-dev.txt
+          python -m pip install --no-deps -e .
+
+      - name: "Запустить pytest с контролем покрытия >= 85%"
+        run: |
+          mkdir -p reports
+          echo "[QUALITY] Что проверяем: политики, песочницу путей, редактирование секретов, checkpoint-resume, loop guard, CLI и отчёты"
+          echo "[QUALITY] Как проверяем: pytest -v --cov=agentguard --cov-fail-under=85"
+          python -m pytest -v \
+            --cov=agentguard \
+            --cov-report=term-missing \
+            --cov-report=xml:reports/coverage.xml \
+            --cov-fail-under=85 \
+            --junitxml=reports/junit.xml
+
+      - name: "Сохранить отчёты тестирования"
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-test-reports
+          path: |
+            reports/junit.xml
+            reports/coverage.xml
+          if-no-files-found: warn
+          retention-days: 14
+
+  domain-invariants-audit:
+    name: "Доменные инварианты, контракты сценариев и гигиена"
+    runs-on: ubuntu-latest
+    steps:
+      - name: "Получить исходный код"
+        uses: actions/checkout@v4
+
+      - name: "Настроить Python 3.12"
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: requirements.txt
+
+      - name: "Установить пакет AgentGuard"
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt
+          python -m pip install --no-deps -e .
+
+      - name: "Проверить YAML-контракты всех сценариев"
+        run: |
+          echo "[QUALITY] Что проверяем: валидность YAML-сценариев, политик и рабочих пространств"
+          echo "[QUALITY] Как проверяем: python -m agentguard validate-scenarios --scenarios scenarios"
+          python -m agentguard validate-scenarios --scenarios scenarios
+
+      - name: "Запустить доменный аудит инвариантов, гигиены и AI_MODELS.md"
+        run: python scripts/audit_quality.py
+
+      - name: "Сохранить диагностический отчёт аудита"
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: quality-audit-report
+          path: reports/quality_audit.json
+          if-no-files-found: warn
+          retention-days: 14
